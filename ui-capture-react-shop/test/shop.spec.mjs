@@ -23,6 +23,8 @@ import {
   batchesOf,
   clickCount,
   eventsOf,
+  hasMaskStamp,
+  hasStableSelectors,
   pageLoads,
   received,
   routeChanges,
@@ -58,9 +60,10 @@ const ACTION_CALL = {
 
 /**
  * Per session of a visit: the request made as its page loaded, and the
- * requests made after that. The scripts act only once the capture is
- * recording, so the later ones are always recorded. The load request races
- * init() loading rrweb, so it may or may not be.
+ * requests made after that. With @keploy/capture-sdk >= 3.3.0, init() patches
+ * fetch and XMLHttpRequest synchronously before rrweb finishes loading and
+ * buffers early requests, so both the load request and later requests are
+ * recorded deterministically.
  */
 function callsPerSession(visit) {
   const sessions = [];
@@ -74,40 +77,42 @@ function callsPerSession(visit) {
 }
 
 /**
- * A session's recording, as compared below: its pages, in order, its
- * clicks, and its requests but the one its page made as it loaded.
+ * A session's recording, as compared below: its pages in order, its clicks,
+ * and every shop API request including the request its page made as it loaded.
  */
-function shape(events, load) {
-  const names = apiCalls(events).map((c) => c.name);
+function shape(events) {
   return {
     pages: [...pageLoads(events), ...routeChanges(events).map((r) => r.path)],
     clicks: clickCount(events),
-    calls: names[0] === load ? names.slice(1) : names,
+    calls: apiCalls(events).map((c) => c.name),
   };
 }
 
-/** What each session of these visits should hold, in order, with the request its page made as it loaded. */
+/** What each session of these visits should hold, in order, including its page-load request. */
 function expectedShapes(visits) {
   return visits.flatMap((visit) => {
     const pages = pagePaths(visit);
     const clicks = clicksPerSession(visit, SHOP);
     const calls = callsPerSession(visit);
     const pagesOf = (i) => (SHOP.multiPage ? [pages[i]] : pages);
-    return calls.map(({ load, after }, i) => ({ load, shape: { pages: pagesOf(i), clicks: clicks[i], calls: after } }));
+    return calls.map(({ load, after }, i) => ({
+      load,
+      shape: { pages: pagesOf(i), clicks: clicks[i], calls: [load, ...after] },
+    }));
   });
 }
 
 /**
  * Waits until the fake ingest holds these visits whole: every page, every
- * click and every request made once the capture was recording. A page that
- * is left sends its last events as it unloads.
+ * click and every shop API request (including each page's load request). A
+ * page that is left sends its last events as it unloads.
  */
 async function arrived(before, visits) {
   const expected = expectedShapes(visits);
   await expect
     .poll(async () => {
       const log = (await received()).slice(before);
-      return sessionIdsIn(log).map((id, i) => shape(eventsOf(batchesOf(log, id)), expected[i]?.load));
+      return sessionIdsIn(log).map((id) => shape(eventsOf(batchesOf(log, id))));
     })
     .toEqual(expected.map((e) => e.shape));
   return (await received()).slice(before);
@@ -124,20 +129,28 @@ test("a visit is recorded, masked, and posted by the pinned SDK", async ({ page 
   // The visit's sessions, and nothing else, posted to the ingest.
   expect(sessionIdsIn(log)).toEqual(sessions);
   const batches = sessions.flatMap((id) => batchesOf(log, id));
-  for (const batch of batches) expect(batch.sdk).toEqual(SDK);
+  for (const batch of batches) {
+    expect(batch.sdk).toEqual(SDK);
+    expect(
+      hasStableSelectors(batch.sdk?.version),
+      `recorded with legacy @keploy/capture-sdk ${batch.sdk?.version ?? "(missing)"} (< 3.3.0); replay flags pre-3.3.0 recordings as legacy`,
+    ).toBe(true);
+  }
 
   const perSession = sessions.map((id) => eventsOf(batchesOf(log, id)));
   // A route change is recorded with what moved the page: a link is a push.
   for (const events of perSession) expect(routeChanges(events).every((r) => r.cause === "push")).toBe(true);
 
-  // arrived() checked that every request made while the capture was
-  // recording is recorded, the search as the shop sent it: "balanced" keeps
-  // a query value whose name is not a credential's ("strict" would replace
-  // it). The request a page makes as it loads races init(): say whether it
-  // made it.
+  // arrived() checked that every request (including each page's load request
+  // and the search as the shop sent it) was recorded: "balanced" keeps a query
+  // value whose name is not a credential's ("strict" would replace it). Assert
+  // each session's initial load request explicitly so any regression in script
+  // load ordering or synchronous fetch patching fails CI.
   callsPerSession(visit).forEach(({ load }, i) => {
+    const pagePath = pagePaths(visit)[SHOP.multiPage ? i : 0];
     const recorded = apiCalls(perSession[i])[0]?.name === load;
-    console.log(`  ${pagePaths(visit)[SHOP.multiPage ? i : 0]}: its load request (${load}) ${recorded ? "was" : "was not"} recorded`);
+    console.log(`  ${pagePath}: its load request (${load}) ${recorded ? "was" : "was not"} recorded`);
+    expect(recorded, `${pagePath}: expected initial load request (${load}) to be recorded`).toBe(true);
   });
 
   // For the record: the other requests the recording holds (a framework's own, say).
@@ -167,6 +180,13 @@ test("a visit is recorded, masked, and posted by the pinned SDK", async ({ page 
   expect(sent).not.toContain(SHOPPER_EMAIL);
   for (const name of REVIEWERS) expect(sent).not.toContain(name);
   expect(sent).not.toContain(FAKE_INGEST.key);
+
+  // @keploy/capture-sdk >= 3.3.0 stamps data-keploy-mask onto maskSelectors
+  // targets so replay's flow extractor can enable stable attribute selectors.
+  expect(
+    perSession.some((events) => hasMaskStamp(events, "order-confirmation")),
+    "expected @keploy/capture-sdk >= 3.3.0 to stamp data-keploy-mask on [data-testid=order-confirmation]",
+  ).toBe(true);
 });
 
 test("npm run demo:visits records every visit whole", async ({ baseURL }) => {
@@ -204,4 +224,72 @@ test("npm run demo:visits records every visit whole", async ({ baseURL }) => {
       expect(lastBatch, `session ${id} was completed after its last batch`).toBeLessThan(doneAt);
     }
   }
+});
+
+test("hasStableSelectors and hasMaskStamp enforce >= 3.3.0 and mask removal", () => {
+  expect(hasStableSelectors("3.3.2")).toBe(true);
+  expect(hasStableSelectors("3.3.0")).toBe(true);
+  expect(hasStableSelectors("3.4.0-rc.1")).toBe(true);
+  expect(hasStableSelectors("4.0.0")).toBe(true);
+  expect(hasStableSelectors("3.3.0-rc.1")).toBe(false);
+  expect(hasStableSelectors("3.2.9")).toBe(false);
+  expect(hasStableSelectors("3.1.0")).toBe(false);
+  expect(hasStableSelectors(undefined)).toBe(false);
+  expect(hasStableSelectors("not-a-semver")).toBe(false);
+
+  const snapshotStamped = [
+    {
+      type: "dom",
+      data: {
+        type: 2,
+        data: {
+          node: {
+            id: 1,
+            childNodes: [{ id: 2, attributes: { "data-testid": "order-confirmation", "data-keploy-mask": "" } }],
+          },
+        },
+      },
+    },
+  ];
+  expect(hasMaskStamp(snapshotStamped, "order-confirmation")).toBe(true);
+  expect(hasMaskStamp(snapshotStamped, "other-id")).toBe(false);
+
+  const removedLater = [
+    ...snapshotStamped,
+    {
+      type: "dom",
+      data: {
+        type: 3,
+        data: {
+          source: 0,
+          attributes: [{ id: 2, attributes: { "data-keploy-mask": null } }],
+        },
+      },
+    },
+  ];
+  expect(hasMaskStamp(removedLater, "order-confirmation")).toBe(false);
+
+  const stampedByMutation = [
+    {
+      type: "dom",
+      data: {
+        type: 3,
+        data: {
+          source: 0,
+          adds: [{ node: { id: 7, attributes: { "data-testid": "order-confirmation" } } }],
+          attributes: [{ id: 7, attributes: { "data-keploy-mask": "true" } }],
+        },
+      },
+    },
+  ];
+  expect(hasMaskStamp(stampedByMutation, "order-confirmation")).toBe(true);
+  expect(
+    hasMaskStamp(
+      [
+        ...stampedByMutation,
+        { type: "dom", data: { type: 3, data: { source: 0, attributes: [{ id: 7, attributes: { "data-keploy-mask": "false" } }] } } },
+      ],
+      "order-confirmation",
+    ),
+  ).toBe(false);
 });

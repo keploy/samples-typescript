@@ -70,14 +70,18 @@ name. Without a bundler:
   (`/vendor/rrweb/rrweb.js`, rrweb's own `dist/`). `package.json` lists
   `rrweb` itself, at a version inside the SDK's own `rrweb` range, so npm
   installs one copy, at `node_modules/rrweb`;
-- every page loads `app/keploy.js` with a script tag of its own, marked
-  `async`, so the page's own script neither imports it nor waits for it.
+- every page loads `app/keploy.js` with a module script tag of its own before
+  the page's script (without `async`), so the SDK patches `fetch` before the
+  page's first load request. The page's script waits for the SDK's static
+  module graph (`/vendor/capture-sdk/index.mjs` and `/keploy-config.js`),
+  while `rrweb` still loads dynamically so the page does not wait for `rrweb`
+  and still runs if the SDK fails to load.
 
 ```html
 <script type="importmap">
   { "imports": { "rrweb": "/vendor/rrweb/rrweb.js" } }
 </script>
-<script type="module" async src="/app/keploy.js"></script>
+<script type="module" src="/app/keploy.js"></script>
 ```
 
 The endpoint and key come from `.env`: the server answers
@@ -135,14 +139,12 @@ address `shopper@example.com`.
   capture with `KeployCapture.stop()` and read the session id. On any other
   visit it does nothing. Your own site does not need it.
 
-`init()` records the page's requests once it has loaded rrweb. A request
-the page makes while rrweb is still loading is not recorded. Every page
-load starts the SDK afresh, so on each page the request the page makes as
-it loads is usually missing from its recording; `npm test` prints whether
-it made it. The shop does not hold its own requests back until the capture
-is recording, because that would make every page wait for rrweb. The
-scripted visits wait on each page until the capture is recording before
-they act.
+`init()` patches `fetch` and `XMLHttpRequest` synchronously before `rrweb`
+finishes loading and holds early network events until capture is ready.
+Because every page loads `app/keploy.js` before the page's own script, each
+page's initial load request is recorded deterministically; `npm test` asserts
+that every page's load request was recorded. The scripted visits still wait on
+each page until the capture is recording before they click or type.
 
 ## What is recorded, and what is not
 
@@ -175,9 +177,10 @@ npm test
 visits the shop in Chromium and checks what the SDK sent:
 
 - the batches carry the SDK version `package.json` pins;
-- one session per page load, each with its page and its clicks, and every
-  request made once the capture was recording (the test prints whether
-  each page's own load request made it too);
+- one session per page load, each with its page, its clicks, and every API
+  request including each page's own initial load request;
+- the `data-keploy-mask` stamp on `[data-testid=order-confirmation]` (required
+  for stable selectors during replay);
 - typed values are asterisks, and the email, the reviewers' names and the
   key appear nowhere in what was sent;
 - `npm run demo:visits` records every page of every visit whole.

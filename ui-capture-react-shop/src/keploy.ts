@@ -6,12 +6,10 @@
  * main.tsx imports this module before anything else, so init() starts
  * before the app's code runs. The endpoint and key come from .env.
  *
- * init() records the page's requests from the moment it has loaded rrweb
- * (a chunk of its own), not before: a request the page makes while that
- * chunk is still loading is not recorded at all. Starting init() first
- * narrows that window; the shop does not hold its own requests back to
- * close it, so the first page's first request is usually missing from a
- * recording (npm test prints whether it made it).
+ * init() patches fetch and XMLHttpRequest synchronously before rrweb finishes
+ * loading and buffers early requests until capture is ready, so importing this
+ * module first records the first page's initial load request (GET /api/featured)
+ * deterministically (npm test asserts it).
  */
 import { KeployCapture } from "@keploy/capture-sdk";
 
