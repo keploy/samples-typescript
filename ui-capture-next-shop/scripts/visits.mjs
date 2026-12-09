@@ -111,8 +111,8 @@ function recording(page) {
  * one per page load for a site whose links load pages (`multiPage`).
  *
  * After each page load the visit waits until the capture is recording
- * before it acts: what a page does before init() has loaded rrweb is not
- * recorded at all, and a person reading the page gives it that time too.
+ * before it acts: a click or keystroke before rrweb has loaded is not
+ * recorded, and a person reading the page gives it that time too.
  *
  * `dwellMs` is how long the visit stays on each page it arrives on before
  * acting, and `gapMs` the pause after each action, so that the recording
