@@ -6,17 +6,16 @@
  * No bundler: the SDK is imported from its dist/ directory, which the
  * server serves as npm installed it, and every page maps "rrweb", which the
  * SDK imports by name, with an import map. Every page loads this module
- * with an async script tag of its own, so each page load starts its own
- * capture: on a site whose links load pages, every page load is a session
- * of its own. The page's own script neither imports it nor waits for it,
+ * with a module script tag of its own before the page's script, so each page
+ * load starts its own capture and patches fetch before the page's first
+ * request: on a site whose links load pages, every page load is a session
+ * of its own. The page's own script neither imports it nor waits for rrweb,
  * so a page works whether or not the SDK loads.
  *
- * init() records the page's requests from the moment it has loaded rrweb,
- * not before: a request the page makes while rrweb is still loading is not
- * recorded at all. Starting init() first narrows that window; the shop does
- * not hold its own requests back to close it, so a page's first request
- * is usually missing from its recording (npm test prints whether it made
- * it).
+ * init() patches fetch and XMLHttpRequest synchronously before rrweb finishes
+ * loading and buffers early requests until capture is ready, so loading this
+ * module before each page's script records every page's initial load request
+ * deterministically (npm test asserts it).
  *
  * The endpoint and key come from .env, through the server's
  * /keploy-config.js. On your own static site, write them here instead: a UI

@@ -106,15 +106,12 @@ address `shopper@example.com`.
   capture with `KeployCapture.stop()` and read the session id. On any other
   visit it does nothing. Your own app does not need it.
 
-`init()` records the page's requests once it has loaded rrweb, a chunk of
-its own. A request the page makes while that chunk is still loading is not
-recorded. Starting it from `instrumentation-client.ts` starts that load
-before the app hydrates. The shop does not hold its own requests back until
-the capture is recording, because that would make every visit wait for
-rrweb. So the first page's first request (`GET /api/featured`) may be
-missing from a recording; `npm test` prints whether it made it. The
-scripted visits wait on each page until the capture is recording before
-they act.
+`init()` patches `fetch` and `XMLHttpRequest` synchronously before `rrweb`
+finishes loading and holds early network events until capture is ready.
+Because `instrumentation-client.ts` runs before the app hydrates, the first
+page's initial load request (`GET /api/featured`) is recorded
+deterministically; `npm test` asserts that it was recorded. The scripted
+visits wait until the capture is recording before they click or type.
 
 The SDK records the requests the browser makes. The pages here are client
 components that fetch their data in the browser; a fetch that a server
@@ -159,9 +156,10 @@ never replaces your own `.next/`. It visits the shop in Chromium and checks
 what the SDK sent:
 
 - the batches carry the SDK version `package.json` pins;
-- every page, route change and click of the visit is recorded, and every
-  request made once the capture was recording (the test prints whether the
-  first page's own request made it too);
+- every page, route change, click, and API request of the visit is recorded,
+  including the first page's initial load request (`GET /api/featured`);
+- the `data-keploy-mask` stamp on `[data-testid=order-confirmation]` (required
+  for stable selectors during replay);
 - typed values are asterisks, and the email, the reviewers' names and the
   key appear nowhere in what was sent;
 - `npm run demo:visits` records every visit whole and completes each one

@@ -79,3 +79,79 @@ export function clickCount(events) {
     (e) => e.type === "dom" && e.data.type === RRWEB_INCREMENTAL && e.data.data.source === RRWEB_MOUSE && e.data.data.type === RRWEB_CLICK,
   ).length;
 }
+
+const RRWEB_FULL_SNAPSHOT = 2;
+const RRWEB_MUTATION = 0;
+const MIN_STABLE_SDK = [3, 3, 0];
+
+/**
+ * Whether `version` is `@keploy/capture-sdk >= 3.3.0` by semver precedence.
+ * Replay flags recordings from older SDKs as legacy (`legacy-brittle-selector`)
+ * and withholds stable attribute selectors because those SDKs do not stamp
+ * `data-keploy-mask` onto `maskSelectors` targets.
+ */
+export function hasStableSelectors(version) {
+  if (typeof version !== "string") return false;
+  const m =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
+      version,
+    );
+  if (m === null) return false;
+  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const prerelease = m[4];
+  const [minMajor, minMinor, minPatch] = MIN_STABLE_SDK;
+  if (major !== minMajor) return major > minMajor;
+  if (minor !== minMinor) return minor > minMinor;
+  if (patch !== minPatch) return patch > minPatch;
+  return prerelease === undefined;
+}
+
+function walkRrwebNode(node, visit) {
+  if (!node || typeof node !== "object") return;
+  visit(node);
+  if (Array.isArray(node.childNodes)) {
+    for (const child of node.childNodes) walkRrwebNode(child, visit);
+  }
+}
+
+/**
+ * Whether the recorded rrweb DOM events carry a `data-keploy-mask` stamp
+ * (added by @keploy/capture-sdk >= 3.3.0 for maskSelectors) on the element
+ * with the given `data-testid`.
+ */
+export function hasMaskStamp(events, testId) {
+  const ids = new Set();
+  const stamped = new Set();
+  const inspect = (node) => {
+    const attrs = node?.attributes;
+    if (!attrs || typeof attrs !== "object") return;
+    if (attrs["data-testid"] === testId && typeof node.id === "number") ids.add(node.id);
+    if (Object.hasOwn(attrs, "data-keploy-mask") && attrs["data-keploy-mask"] !== "false" && typeof node.id === "number") {
+      stamped.add(node.id);
+    }
+  };
+  for (const e of events) {
+    if (e.type !== "dom" || !e.data) continue;
+    if (e.data.type === RRWEB_FULL_SNAPSHOT) {
+      walkRrwebNode(e.data.data?.node, inspect);
+    } else if (e.data.type === RRWEB_INCREMENTAL && e.data.data?.source === RRWEB_MUTATION) {
+      for (const add of e.data.data.adds ?? []) walkRrwebNode(add.node, inspect);
+      for (const attr of e.data.data.attributes ?? []) {
+        const a = attr?.attributes;
+        if (!a || typeof attr.id !== "number") continue;
+        if (a["data-testid"] === testId) ids.add(attr.id);
+        if (Object.hasOwn(a, "data-keploy-mask")) {
+          if (a["data-keploy-mask"] === null || a["data-keploy-mask"] === "false") {
+            stamped.delete(attr.id);
+          } else {
+            stamped.add(attr.id);
+          }
+        }
+      }
+    }
+  }
+  for (const id of ids) {
+    if (stamped.has(id)) return true;
+  }
+  return false;
+}

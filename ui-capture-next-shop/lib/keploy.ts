@@ -8,12 +8,10 @@
  * (NEXT_PUBLIC_ variables are built into the page). On the server, where
  * pages are rendered too, nothing starts.
  *
- * init() records the page's requests from the moment it has loaded rrweb
- * (a chunk of its own), not before: a request the page makes while that
- * chunk is still loading is not recorded at all. Starting init() before
- * hydration narrows that window; the shop does not hold its own requests
- * back to close it, so the first page's first request may be missing from
- * a recording (npm test prints whether it made it).
+ * init() patches fetch and XMLHttpRequest synchronously before rrweb finishes
+ * loading and buffers early requests until capture is ready, so starting it
+ * from instrumentation-client.ts records the first page's initial load request
+ * (GET /api/featured) deterministically (npm test asserts it).
  */
 import { KeployCapture } from "@keploy/capture-sdk";
 
