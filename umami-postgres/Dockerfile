@@ -5,5 +5,5 @@
 # keploy/enterprise.
 #
 # Upstream: https://github.com/umami-software/umami
-# Image:    docker.io/umamisoftware/umami:postgresql-v2.18.1
-FROM ghcr.io/umami-software/umami:postgresql-v2.18.1
+# Image:    ghcr.io/umami-software/umami:postgresql-v2.18.1
+FROM ghcr.io/umami-software/umami:postgresql-v2.18.1@sha256:ce9b385a25ca18a0775753d62e07ead64576e5e094fc32b65666c61d1a1d5922
