@@ -15,7 +15,7 @@
     "test:serve": "node server.mjs"
   },
   "dependencies": {
-    "@keploy/capture-sdk": "3.3.2",
+    "@keploy/capture-sdk": "3.3.3",
     "rrweb": "2.2.2"
   },
   "devDependencies": {
