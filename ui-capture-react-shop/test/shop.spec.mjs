@@ -96,8 +96,9 @@ function expectedShapes(visits) {
     const calls = callsPerSession(visit);
     const pagesOf = (i) => (SHOP.multiPage ? [pages[i]] : pages);
     return calls.map(({ load, after }, i) => ({
-      load,
-      shape: { pages: pagesOf(i), clicks: clicks[i], calls: [load, ...after] },
+      pages: pagesOf(i),
+      clicks: clicks[i],
+      calls: [load, ...after],
     }));
   });
 }
@@ -114,7 +115,7 @@ async function arrived(before, visits) {
       const log = (await received()).slice(before);
       return sessionIdsIn(log).map((id) => shape(eventsOf(batchesOf(log, id))));
     })
-    .toEqual(expected.map((e) => e.shape));
+    .toEqual(expected);
   return (await received()).slice(before);
 }
 
@@ -253,6 +254,36 @@ test("hasStableSelectors and hasMaskStamp enforce >= 3.3.0 and mask removal", ()
   ];
   expect(hasMaskStamp(snapshotStamped, "order-confirmation")).toBe(true);
   expect(hasMaskStamp(snapshotStamped, "other-id")).toBe(false);
+
+  const snapshotFalseMask = [
+    {
+      type: "dom",
+      data: {
+        type: 2,
+        data: {
+          node: {
+            id: 1,
+            childNodes: [{ id: 3, attributes: { "data-testid": "order-confirmation", "data-keploy-mask": "false" } }],
+          },
+        },
+      },
+    },
+  ];
+  expect(hasMaskStamp(snapshotFalseMask, "order-confirmation")).toBe(false);
+
+  const addedFalseMask = [
+    {
+      type: "dom",
+      data: {
+        type: 3,
+        data: {
+          source: 0,
+          adds: [{ node: { id: 4, attributes: { "data-testid": "order-confirmation", "data-keploy-mask": "false" } } }],
+        },
+      },
+    },
+  ];
+  expect(hasMaskStamp(addedFalseMask, "order-confirmation")).toBe(false);
 
   const removedLater = [
     ...snapshotStamped,
