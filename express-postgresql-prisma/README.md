@@ -118,6 +118,19 @@ Server is listening at PORT 3000
 
 > Note: The application will run on `http://localhost:3000`.
 
+### Running with Docker
+
+`docker compose up --build` starts PostgreSQL, applies the committed migrations with a one-off `migrate` service (`npm run migrate-deploy`, i.e. `prisma migrate deploy`), then starts the app. The image itself never touches a database while it builds.
+
+To run the image without compose, apply the migrations first, then start the app against a reachable database:
+
+```bash
+docker build -t express-postgresql-prisma .
+export DATABASE_URL="postgresql://postgres:mysecretpassword@<db-host>:5432/postgres"
+docker run --rm -e DATABASE_URL express-postgresql-prisma npm run migrate-deploy
+docker run -p 3000:3000 -e DATABASE_URL express-postgresql-prisma
+```
+
 Now we walkthrough how to leverage Keploy to automatically generate test cases for the application, and later test the application using Keploy.
 
 

@@ -13,8 +13,9 @@ RUN npm ci
 # Copy the rest of the application code
 COPY . .
 
+# Generating the Prisma client needs no database, so it stays at build time.
+# Migrations need one, so they run from the compose `migrate` service instead.
 RUN npm run generate
-RUN npm run migrate init
 
 RUN npm run clean-build
 
