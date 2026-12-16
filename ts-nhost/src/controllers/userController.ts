@@ -1,18 +1,6 @@
 import { Request, Response } from "express";
-import dotenv from "dotenv";
 import axios, { AxiosResponse } from "axios";
-
-dotenv.config();
-
-const url = process.env.GRAPHQL_ENDPOINT;
-if (!url) {
-  throw new Error("GRAPHQL_ENDPOINT is not defined in .env");
-}
-
-const headers = {
-  "content-type": "application/json",
-  "x-hasura-admin-secret": process.env.HASURA_ADMIN_SECRET || "",
-};
+import { getGraphqlEndpoint, getHeaders } from "../config";
 
 interface User {
   displayName: string;
@@ -52,7 +40,11 @@ export const createUser = async (req: Request, res: Response) => {
 
   try {
     const response: AxiosResponse<GraphQLResponse<{ insertUser: User }>> =
-      await axios.post(url, { query, variables }, { headers });
+      await axios.post(
+        getGraphqlEndpoint(),
+        { query, variables },
+        { headers: getHeaders() }
+      );
 
     if (response.data.errors) {
       return res.status(400).json({ errors: response.data.errors });
@@ -82,7 +74,11 @@ export const getAllUsers = async (req: Request, res: Response) => {
   `;
   try {
     const response: AxiosResponse<GraphQLResponse<{ users: User[] }>> =
-      await axios.post(url, { query }, { headers });
+      await axios.post(
+        getGraphqlEndpoint(),
+        { query },
+        { headers: getHeaders() }
+      );
     if (response.data.errors) {
       return res.status(400).json({ errors: response.data.errors });
     }
@@ -105,7 +101,11 @@ export const deleteUser = async (req: Request, res: Response) => {
   try {
     const response: AxiosResponse<
       GraphQLResponse<{ deleteUser: { id: string } }>
-    > = await axios.post(url, { query: mutation }, { headers });
+    > = await axios.post(
+      getGraphqlEndpoint(),
+      { query: mutation },
+      { headers: getHeaders() }
+    );
 
     if (response.data.errors) {
       throw new Error(response.data.errors[0].message);

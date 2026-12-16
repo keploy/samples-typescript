@@ -1,19 +1,6 @@
 import { Request, Response } from "express";
-import dotenv from "dotenv";
 import axios, { AxiosResponse } from "axios";
-
-dotenv.config();
-
-const url = process.env.GRAPHQL_ENDPOINT;
-if (!url) {
-  throw new Error("GRAPHQL_ENDPOINT is not defined in .env");
-}
-const queryURL = url.replace("/graphql", "/query");
-
-const headers = {
-  "content-type": "application/json",
-  "x-hasura-admin-secret": process.env.HASURA_ADMIN_SECRET || "",
-};
+import { getGraphqlEndpoint, getHeaders, getQueryEndpoint } from "../config";
 
 interface CreateTableResponse {
   result: string[][];
@@ -76,18 +63,18 @@ export const createTable = async (req: Request, res: Response) => {
 
   try {
     const responseTable: AxiosResponse<CreateTableResponse> = await axios.post(
-      queryURL,
+      getQueryEndpoint(),
       createTableQuery,
       {
-        headers,
+        headers: getHeaders(),
       }
     );
     console.log("Table created successfully:", responseTable.data);
     const responseTrack: AxiosResponse<TrackTableResponse> = await axios.post(
-      queryURL,
+      getQueryEndpoint(),
       trackTableQuery,
       {
-        headers,
+        headers: getHeaders(),
       }
     );
     console.log("Table tracked successfully:", responseTrack.data);
@@ -113,9 +100,9 @@ export const getTodos = async (req: Request, res: Response) => {
   `;
   try {
     const response: AxiosResponse<TodosResponse> = await axios.post(
-      url,
+      getGraphqlEndpoint(),
       { query },
-      { headers }
+      { headers: getHeaders() }
     );
     if (response.data.errors) {
       throw new Error(response.data.errors[0].message);
@@ -139,9 +126,9 @@ export const insertTodo = async (req: Request, res: Response) => {
   `;
   try {
     const response: AxiosResponse<InsertTodoResponse> = await axios.post(
-      url,
+      getGraphqlEndpoint(),
       { query: mutation },
-      { headers }
+      { headers: getHeaders() }
     );
     if (response.data.errors) {
       throw new Error(response.data.errors[0].message);
@@ -167,9 +154,9 @@ export const updateTodo = async (req: Request, res: Response) => {
   `;
   try {
     const response: AxiosResponse<UpdateTodoResponse> = await axios.post(
-      url,
+      getGraphqlEndpoint(),
       { query: mutation },
-      { headers }
+      { headers: getHeaders() }
     );
     if (response.data.errors) {
       throw new Error(response.data.errors[0].message);
@@ -194,9 +181,9 @@ export const deleteTodo = async (req: Request, res: Response) => {
   `;
   try {
     const response: AxiosResponse<DeleteTodoResponse> = await axios.post(
-      url,
+      getGraphqlEndpoint(),
       { query: mutation },
-      { headers }
+      { headers: getHeaders() }
     );
     if (response.data.errors) {
       throw new Error(response.data.errors[0].message);
