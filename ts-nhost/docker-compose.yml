@@ -7,6 +7,11 @@ services:
     container_name: ts-nhost
     ports:
       - "3000:3000"
+    # Values come from ./.env (see .env.sample). Optional: without them the
+    # server still starts and /todos, /users answer 503 until configured.
+    environment:
+      GRAPHQL_ENDPOINT: ${GRAPHQL_ENDPOINT:-}
+      HASURA_ADMIN_SECRET: ${HASURA_ADMIN_SECRET:-}
     networks:
       - keploy-network
 

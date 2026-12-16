@@ -13,7 +13,13 @@ git clone https://github.com/keploy/samples-typescript && cd samples-typescript/
 npm install
 ```
 
-2. Create a `.env` file which should contain `HASURA_ADMIN_SECRET` and `GRAPHQL_ENDPOINT` (as mentioned in ts-nhost/sample.env)
+2. Create a `.env` file which should contain `HASURA_ADMIN_SECRET` and `GRAPHQL_ENDPOINT`:
+
+```bash
+cp .env.sample .env   # then fill in the values from your nhost project
+```
+
+> The server starts even if these are missing, but `/todos` and `/users` respond with `503` and a message naming the missing variable until `GRAPHQL_ENDPOINT` is set.
 
 ### Prequistes
 
@@ -150,6 +156,8 @@ Before executing the test cases, please ensure to delete the newly created user 
 Since we have to setup our app using docker(make sure your docker is running)
 
 ## Capture the testcases
+
+Make sure `.env` exists in this directory (see [Setup application](#setup-application)). `docker compose` reads it and passes `GRAPHQL_ENDPOINT` and `HASURA_ADMIN_SECRET` into the container; `.env` is never copied into the image.
 
 We will run the keploy in record mode with docker-compose to start our application:-
 
