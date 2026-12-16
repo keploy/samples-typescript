@@ -11,6 +11,7 @@
     "generate": "prisma generate",
     "migrate": "prisma migrate dev --name",
     "migrate-data": "prisma migrate dev",
+    "migrate-deploy": "prisma migrate deploy",
     "reset": "prisma migrate reset"
   },
   "repository": {

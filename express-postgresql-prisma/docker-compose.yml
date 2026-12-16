@@ -8,13 +8,32 @@ services:
       DATABASE_URL: "postgresql://postgres:mysecretpassword@db:5432/postgres"
       PORT: 3000
     depends_on:
-      - db
+      migrate:
+        condition: service_completed_successfully
+
+  # One-off: applies the committed migrations once the database is ready,
+  # then exits. Runs in its own container so the app's traffic (what Keploy
+  # records) never includes migration queries.
+  migrate:
+    build: .
+    command: ["npm", "run", "migrate-deploy"]
+    environment:
+      DATABASE_URL: "postgresql://postgres:mysecretpassword@db:5432/postgres"
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
-    image: postgres
+    # Pinned: postgres 18+ refuses a volume at /var/lib/postgresql/data.
+    image: postgres:16
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: mysecretpassword
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
     ports:
       - "5432:5432"
     volumes:
