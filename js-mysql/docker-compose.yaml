@@ -14,6 +14,8 @@ services:
       - db
     volumes:
       - .:/usr/src/app
+      # Keep the image's npm-ci'd node_modules; the bind mount above would hide it.
+      - /usr/src/app/node_modules
     networks:
       - app-network
 
