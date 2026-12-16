@@ -1,7 +1,3 @@
-Of course. Here is the updated README content, incorporating the instruction to run the `./test_time_endpoint.sh` script.
-
----
-
 # Node.js JWT Application
 
 This is a simple Node.js application using Express.js to demonstrate JWT authentication and a time-sensitive endpoint.
@@ -48,6 +44,12 @@ docker rm my-node-app
 ## Testing with Keploy
 
 Keploy can be used to record and replay API calls as tests.
+
+Both Keploy commands below use a Docker network named `keploy-network`. Create it once if you do not have it yet:
+
+```bash
+docker network create keploy-network
+```
 
 ### Record Test Cases
 
