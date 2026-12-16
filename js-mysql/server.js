@@ -1,4 +1,4 @@
-require('keploy-deduplicate-tests/dist/integrations/express/register')
+require('@keploy/sdk/dist/v2/dedup/register')
 const express = require('express');
 const bodyParser = require('body-parser');
 const mysql = require('mysql2');
