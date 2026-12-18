@@ -1,0 +1,59 @@
+name: Build TypeScript Sample Projects
+
+# Smoke-build matrix over every sample, modelled on samples-go's
+# build.yml (and the samples-python twin of this lane): each
+# top-level sample directory gets its dependencies installed
+# (npm ci when a lockfile pins them) and built — `npm run build`
+# when the sample declares one, else a type-check when it carries
+# a tsconfig and a typescript dependency. A sample whose registry
+# deps rot, whose lockfile goes stale, or whose build breaks then
+# fails here instead of surprising the next contributor (or
+# keploy's own CI, which clones this repo). Samples with dedicated
+# lanes (parse-server-mongo, ui-capture-*) are smoke-built here
+# too; their lanes remain the end-to-end signal.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # Current LTS, mirroring samples-go's floating 'stable'
+          # Go: the signal that samples still install and build on
+          # the current toolchain is this job's whole point.
+          node-version: '22'
+
+      - name: Install and build every sample
+        run: |
+          set -e
+          for dir in */; do
+            [ -f "${dir}package.json" ] || continue
+            echo "== ${dir%/}"
+            cd "$dir"
+            if [ -f package-lock.json ]; then
+              npm ci --no-audit --no-fund
+            else
+              # bun.lockb (hono-prisma-postgres) or no lockfile
+              # (node-mongoose): resolve fresh with npm; the
+              # sample's own tooling story is unchanged.
+              npm install --no-audit --no-fund
+            fi
+            if grep -qE '"build"[[:space:]]*:' package.json; then
+              npm run build
+            elif [ -f tsconfig.json ] && grep -qE '"typescript"[[:space:]]*:' package.json; then
+              npx tsc --noEmit
+            fi
+            cd ..
+            echo "   OK"
+          done
