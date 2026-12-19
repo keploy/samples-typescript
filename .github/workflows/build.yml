@@ -34,6 +34,13 @@ jobs:
           # the current toolchain is this job's whole point.
           node-version: '22'
 
+      - name: Set up Bun
+        # hono-prisma-postgres is the one bun-native sample (bun.lockb,
+        # and its build script is literally `bun build src/index.ts`);
+        # hosted runners ship no Bun, so without this step the loop
+        # dies there with `bun: not found` before later samples run.
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
       - name: Install and build every sample
         run: |
           set -e
